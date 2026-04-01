@@ -180,25 +180,73 @@ def plot_learning_dynamics(results_dict, dataset, ntrials, output_prefix, highli
     plt.close()
 
 
+def plot_joint_acc_dynamics(results_dict, dataset, ntrials, output_prefix, highlight_name=None):
+    plt.figure(figsize=(10, 6))
+    markers = ["o", "s", "^", "v", "D", "p", "*", "X", "h", ">"]
+    colors = ["#1f77b4", "#2ca02c", "#17becf", "#d62728", "#9467bd", "#8c564b", "#7f7f7f", "#bcbd22", "#e377c2", "#ff7f0e"]
+
+    max_len = 0
+    for idx, (name, res) in enumerate(results_dict.items()):
+        all_joint_histories = [
+            [joint * 100 for joint in trial_data["joint_acc"]]
+            for trial_data in res["trials"]
+        ]
+        mean_history = np.mean(all_joint_histories, axis=0)
+        max_len = max(max_len, len(mean_history))
+        tasks = np.arange(1, len(mean_history) + 1)
+
+        is_highlight = highlight_name is not None and name == highlight_name
+        linewidth = 3.0 if is_highlight else 1.8
+        linestyle = "-" if is_highlight or "JOINT" in name else "--"
+
+        plt.plot(
+            tasks,
+            mean_history,
+            marker=markers[idx % len(markers)],
+            color=colors[idx % len(colors)],
+            label=name,
+            linewidth=linewidth,
+            linestyle=linestyle,
+            markersize=7,
+        )
+
+    plt.xlabel("Tasks Learned", fontsize=12)
+    plt.ylabel("Joint Accuracy (%)", fontsize=12)
+    plt.title(f"Joint Accuracy Dynamics on {dataset} (Avg over {ntrials} trials)", fontsize=14)
+    plt.ylim(0, 100)
+    plt.xticks(np.arange(1, max_len + 1))
+    plt.grid(True, linestyle="--", alpha=0.7)
+    plt.legend(bbox_to_anchor=(1.05, 1), loc="upper left", fontsize=10)
+    plt.tight_layout()
+    plt.savefig(f"{output_prefix}_joint_acc_dynamics_{dataset}_avg{ntrials}.png", dpi=300)
+    plt.close()
+
+
 def print_and_save_summary_table(results_dict, dataset, ntrials, output_prefix):
     lines = []
-    lines.append(f"\n{'=' * 92}")
+    lines.append(f"\n{'=' * 118}")
     lines.append(f" Final Results across {ntrials} trials on {dataset}")
-    lines.append(f"{'=' * 92}")
-    lines.append(f"{'Model':<24} | {'AA (%)':<16} | {'AF (%)':<16} | {'Final Joint Acc (%)':<22}")
-    lines.append(f"{'-' * 92}")
+    lines.append(f"{'=' * 118}")
+    lines.append(
+        f"{'Model':<24} | {'AA (%)':<16} | {'AF (%)':<16} | {'Avg Joint Acc (%)':<20} | {'Final Joint Acc (%)':<22}"
+    )
+    lines.append(f"{'-' * 118}")
 
     for name, res in results_dict.items():
         aas = [trial["AA"] for trial in res["trials"]]
         afs = [trial["AF"] for trial in res["trials"]]
+        avg_joints = [np.mean(trial["joint_acc"]) * 100 for trial in res["trials"]]
         joints = [trial["joint_acc"][-1] * 100 for trial in res["trials"]]
 
         aa_str = f"{np.mean(aas):.2f} ± {np.std(aas):.2f}"
         af_str = f"{np.mean(afs):.2f} ± {np.std(afs):.2f}"
+        avg_joint_str = f"{np.mean(avg_joints):.2f} ± {np.std(avg_joints):.2f}"
         joint_str = f"{np.mean(joints):.2f} ± {np.std(joints):.2f}"
-        lines.append(f"{name:<24} | {aa_str:<16} | {af_str:<16} | {joint_str:<22}")
+        lines.append(
+            f"{name:<24} | {aa_str:<16} | {af_str:<16} | {avg_joint_str:<20} | {joint_str:<22}"
+        )
 
-    lines.append(f"{'=' * 92}\n")
+    lines.append(f"{'=' * 118}\n")
     table_str = "\n".join(lines)
     print(table_str)
     with open(f"{output_prefix}_summary_table_{dataset}.txt", "w", encoding="utf-8") as f:
@@ -214,6 +262,7 @@ def finalize_results(results_dict, dataset, ntrials, output_prefix, highlight_na
     print_and_save_summary_table(results_dict, dataset, ntrials, output_prefix)
     plot_heatmaps(results_dict, dataset, ntrials, output_prefix)
     plot_learning_dynamics(results_dict, dataset, ntrials, output_prefix, highlight_name=highlight_name)
+    plot_joint_acc_dynamics(results_dict, dataset, ntrials, output_prefix, highlight_name=highlight_name)
     print("Done! Visualizations, summary table, and JSON have been saved.")
 
 
@@ -304,6 +353,8 @@ def run_experiment_suite(
                 "joint_acc": out["joint_acc"],
                 "AA": float(AA),
                 "AF": float(AF),
+                "AvgJointAcc": float(np.mean(out["joint_acc"]) * 100),
+                "FinalJointAcc": float(out["joint_acc"][-1] * 100) if out["joint_acc"] else 0.0,
             }
             results_dict[model_name]["trials"].append(trial_res)
             print(f"[Trial {trial + 1} - {model_name}] AA: {AA:.2f}%, AF: {AF:.2f}%")
