@@ -11,6 +11,7 @@ __pycache__/
 # Local datasets and outputs
 data_files/
 outputs/
-*.png
-*.json
-*.txt
+*_heatmaps_*.png
+*_learning_dynamics_*.png
+*_all_results_*.json
+*_summary_table_*.txt
